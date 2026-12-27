@@ -250,7 +250,7 @@ inthash_compute(struct nbperf *nbperf, const void *key, size_t keylen,
 {
 	(void)keylen;
         /* mult factor from CityHash to reach into 2nd 32bit slot */
-	*(uint64_t *)hashes = ((int64_t)key *
+	*(uint64_t *)hashes = ((int64_t)(intptr_t)key *
 				  (UINT64_C(0x9DDFEA08EB382D69) +
 				      (uint64_t)nbperf->seed[0])) +
 	    nbperf->seed[1];
@@ -293,13 +293,13 @@ inthash4_compute(struct nbperf *nbperf, const void *key, size_t keylen,
 	(void)keylen;
         /* mult factor from CityHash to reach into 2nd 32bit slot, but
            not the 3rd */
-	h64[0] = ((int64_t)key *
+	h64[0] = ((int64_t)(intptr_t)key *
 		     (UINT64_C(0x9DDFEA08EB382D69) +
 			 (uint64_t)nbperf->seed[0])) +
 	    nbperf->seed[1];
 	/* only needed with 4x 32bit hashes, with 4x 16bit not */
 	if (!nbperf->hashes16)
-		h64[1] = ((int64_t)key * (uint64_t)nbperf->seed[0]) +
+		h64[1] = ((int64_t)(intptr_t)key * (uint64_t)nbperf->seed[0]) +
 		    nbperf->seed[1];
 }
 void
@@ -737,16 +737,16 @@ main(int argc, char **argv)
 			}
 			if (line[0] == '0' &&
 			    (line[1] == 'x' || line[1] == 'X')) {
-				if (1 != sscanf(&line[2], "%lx", &i))
+				if (1 != sscanf(&line[2], "%" SCNx64, &i))
 					errx(2,
-					    "Invalid integer hex key \"%s\" at line %lu of %s",
+					    "Invalid integer hex key \"%s\" at line %zu of %s",
 					    line, curlen, nbperf.input);
 			} else {
 				errno = 0;
 				i = strtod(line, &eos);
 				if (errno || (eos[0] != '\n' && eos[0] != '\r'))
 					errx(2,
-					    "Invalid integer key \"%s\" at line %lu of %s",
+					    "Invalid integer key \"%s\" at line %zu of %s",
 					    line, curlen, nbperf.input);
 			}
 			memcpy(&keys[curlen], &i, sizeof(char *));

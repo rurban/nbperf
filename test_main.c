@@ -69,7 +69,7 @@ int main(int argc, char **argv)
     while (1 == fscanf(f, "%u\n", &map[i]) && !errno) {
         i++;
         if (i >= lines) {
-            fprintf(stderr, "more than %lu lines in %s\n", lines, mapfile);
+            fprintf(stderr, "more than %zu lines in %s\n", lines, mapfile);
             lines *= 2;
             map = realloc (map, lines * 4);
         }
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     while (1 == fscanf(f, "%d\n", &map[i]) && !errno) {
         i++;
         if (i >= lines) {
-            fprintf(stderr, "more than %lu lines in %s\n", lines, input);
+            fprintf(stderr, "more than %zu lines in %s\n", lines, input);
             lines *= 2;
             map = realloc (map, lines * 4);
         }

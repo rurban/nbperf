@@ -384,6 +384,8 @@ print_hash(struct nbperf *nbperf, struct state *state)
 			    ") >> 32);\n",
 			    state->graph.v);
 		} else {
+			/* __uint128_t is missing on 32-bit targets; fastmod equals % */
+			fprintf(nbperf->output, "\n#ifdef __SIZEOF_INT128__");
 			fprintf(nbperf->output,
 			    "\n\tconst uint64_t m = UINT64_C(0xFFFFFFFFFFFFFFFF) / %" PRIu32
 			    " + 1;\n",
@@ -406,6 +408,11 @@ print_hash(struct nbperf *nbperf, struct state *state)
 			    "\th[2] = (uint32_t)((((__uint128_t)low2) * %" PRIu32
 			    ") >> 64);\n",
 			    state->graph.v);
+			fprintf(nbperf->output, "#else\n");
+			for (int k = 0; k < 3; k++)
+				fprintf(nbperf->output, "\th[%d] = h[%d] %% %" PRIu32 ";\n",
+				    k, k, state->graph.v);
+			fprintf(nbperf->output, "#endif\n");
 		}
 	} else {
 		fprintf(nbperf->output, "\n\th[0] = h[0] %% %" PRIu32 ";\n",
