@@ -90,3 +90,9 @@ perf
 run.log
 size.log
 nbperf.log
+
+# libFuzzer
+fuzz/fuzz_nbperf
+fuzz/fuzz_hash
+fuzz/corpus/
+fuzz/artifacts/

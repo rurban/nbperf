@@ -86,9 +86,35 @@ run-perf: $(PROG) perf
 	git describe --long --tags --always >VERSION
 	./perf && ./perf_img.sh && rm VERSION
 
+# libFuzzer targets (clang). For aarch64: CRC_HW_CFLAGS=-march=armv8-a+crc
+FUZZ_CC = clang
+FUZZ_CFLAGS = -g -O1 -fno-strict-aliasing -fno-omit-frame-pointer \
+	-fsanitize=address,undefined -fno-sanitize-recover=undefined
+CRC_HW_CFLAGS = -msse4.2
+FUZZ_TIME = 60
+FUZZERS = fuzz/fuzz_nbperf fuzz/fuzz_hash
+
+fuzz: $(FUZZERS)
+fuzz/fuzz_nbperf: fuzz/fuzz_nbperf.c nbperf.c nbperf-bdz.c nbperf-chm.c nbperf-chm3.c \
+	  graph2.c graph3.c mi_vector_hash.c nbperf.h graph2.h $(HEADERS) VERSION
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -fsanitize=fuzzer -I. \
+	  -DVERSION="\"$(shell cat VERSION)\"" -DHAVE_NBTOOL_CONFIG_H \
+	  fuzz/fuzz_nbperf.c nbperf-bdz.c nbperf-chm.c nbperf-chm3.c \
+	  graph2.c graph3.c mi_vector_hash.c -o $@ -lm
+fuzz/crc_sw.o: fuzz/crc_impl.c crc3.h
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -I. -DSUFFIX=sw -c fuzz/crc_impl.c -o $@
+fuzz/crc_hw.o: fuzz/crc_impl.c crc3.h
+	$(FUZZ_CC) $(FUZZ_CFLAGS) $(CRC_HW_CFLAGS) -I. -DSUFFIX=hw -DREQUIRE_HW \
+	  -c fuzz/crc_impl.c -o $@
+fuzz/fuzz_hash: fuzz/fuzz_hash.c fuzz/crc_sw.o fuzz/crc_hw.o $(HEADERS)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -fsanitize=fuzzer -I. fuzz/fuzz_hash.c \
+	  fuzz/crc_sw.o fuzz/crc_hw.o -o $@
+fuzz-run: fuzz
+	fuzz/run.sh $(FUZZ_TIME)
+
 clean:
 	-rm -f $(PROG) _test_* test_{bdz,chm,chm3}* _words* _rand* a.out \
-	  perf _perf_*
+	  perf _perf_* $(FUZZERS) fuzz/*.o
 install: $(PROG)
 	install -Dm755 $(PROG) $(DESTDIR)$(PREFIX)/bin/$(PROG)
 	install -Dm644 -t $(DESTDIR)$(INCLUDEDIR) $(HEADERS)
