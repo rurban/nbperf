@@ -236,7 +236,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	}
 	if (nbperf->embed_data)
                 fprintf(nbperf->output, "\t%s result;\n", g_type);
-	fprintf(nbperf->output, "\tstatic const %s g[%" PRId32 "] = {\n",
+	fprintf(nbperf->output, "\tstatic const %s g[%" PRIu32 "] = {\n",
 	    g_type, state->graph.v);
 	for (i = 0; i < state->graph.v; ++i) {
 		if (nbperf->intkeys)
@@ -268,7 +268,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	if (nbperf->fastmod) {
 		if (nbperf->hashes16) {
 			fprintf(nbperf->output,
-			    "\n\tconst uint32_t m = UINT32_C(0xFFFFFFFF) / %" PRIu16
+			    "\n\tconst uint32_t m = UINT32_C(0xFFFFFFFF) / %" PRIu32
 			    " + 1;\n", state->graph.v);
 			fprintf(nbperf->output,
 			    "\tconst uint32_t low0 = m * h[0];\n");

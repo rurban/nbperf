@@ -1,8 +1,12 @@
 #include <stdint.h>
 
-#if defined(__aarch64__)
+#if defined(__aarch64__) && defined(__ARM_FEATURE_CRC32)
 # define HAVE_HW
-# include "sse2neon.h"
+# include <arm_acle.h>
+# define _mm_crc32_u8(crc, v)  __crc32cb((crc), (v))
+# define _mm_crc32_u16(crc, v) __crc32ch((crc), (v))
+# define _mm_crc32_u32(crc, v) __crc32cw((crc), (v))
+# define _mm_crc32_u64(crc, v) __crc32cd((uint32_t)(crc), (v))
 #elif defined __SSE4_2__ &&                                           \
     (defined __x86_64__ || defined __i686_64__ || defined _M_AMD64 || \
 	defined _M_IX86)
@@ -69,7 +73,8 @@ crc32c(uint32_t crc, const uint8_t *data, size_t length)
 	while (length--) {
 		crc = crc32c_table[(crc ^ *data++) & 0xFF] ^ (crc >> 8);
 	}
-	return crc ^ 0xffffffff;
+	/* no final inversion: must match _mm_crc32_* / __crc32c* */
+	return crc;
 }
 
 /* 2x 32bit hashes, resp. 4x 16bit for smaller sets. */

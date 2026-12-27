@@ -300,7 +300,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
                 fprintf(nbperf->output, "};\n");
 	}
 	fprintf(nbperf->output,
-                "\tstatic const uint8_t g[%" PRIu8 "] = {\n", state->g_size + 1);
+                "\tstatic const uint8_t g[%u] = {\n", state->g_size + 1);
 	for (i = 0; i < state->g_size; ++i) {
                 if (!i)
                         fprintf(nbperf->output, "\t    ");
@@ -316,7 +316,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
         const int has_ranking = state->ranking_size > 1 || state->ranking[0] != 0;
         if (has_ranking) {
                 fprintf(nbperf->output,
-                        "\tstatic const uint32_t ranking[%" PRId32 "] = {\n",
+                        "\tstatic const uint32_t ranking[%u] = {\n",
                         state->ranking_size);
                 for (i = 0; i < state->ranking_size; ++i) {
                         if (!i)
@@ -342,7 +342,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	if (nbperf->fastmod) { // TODO and state->graph.v is not power of 2
 		if (nbperf->hashes16) {
 			fprintf(nbperf->output,
-			    "\n\tconst uint32_t m = UINT32_C(0xFFFFFFFF) / %" PRIu16
+			    "\n\tconst uint32_t m = UINT32_C(0xFFFFFFFF) / %" PRIu32
 			    " + 1;\n",
 			    state->graph.v);
 			fprintf(nbperf->output,

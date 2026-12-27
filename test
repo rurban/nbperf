@@ -49,7 +49,7 @@ perf() {
         mapopt="-m $map"
     fi
     # intkeys
-    if [ x$opts = x-I -o x$opts = x-Ip -o x$opts = x-Ifp -o x$opts = x-IM ]
+    if [ "x$opts" = x-I -o "x$opts" = x-Ip -o "x$opts" = x-Ifp -o "x$opts" = x-IM ]
     then
         if [ x$alg = xbdz ]
         then

@@ -4,14 +4,16 @@
 PROG=	nbperf
 SRCS=	nbperf.c
 SRCS+=	nbperf-bdz.c nbperf-chm.c nbperf-chm3.c	graph2.c graph3.c
-HEADERS = mi_vector_hash.h mi_wyhash.h wyhash.h fnv3.h crc3.h
+HEADERS = mi_vector_hash.h mi_wyhash.h wyhash.h fnv3.h fnv16.h crc3.h
+PREFIX ?= /usr/local
+INCLUDEDIR ?= $(PREFIX)/include
 WORDS = /usr/share/dict/words
 RANDBIG = _randbig
 RANDHEX = _randhex
 
 $(PROG): $(SRCS) mi_vector_hash.c mi_vector_hash.h wyhash.h nbtool_config.h VERSION
-	$(CC) $(CFLAGS) -DVERSION="\"$(shell cat VERSION)\"" -DHAVE_NBTOOL_CONFIG_H $(SRCS) \
-	  mi_vector_hash.c -o $@ -lm
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DVERSION="\"$(shell cat VERSION)\"" -DHAVE_NBTOOL_CONFIG_H $(SRCS) \
+	  mi_vector_hash.c $(LDFLAGS) -o $@ -lm
 perf: perf.h perf_test.c perf.cc
 	c++ $(CFLAGS) perf.cc -o $@
 VERSION: nbtool_config.h $(SRC) $(HEADERS) README.md nbperf.1
@@ -88,6 +90,6 @@ clean:
 	-rm -f $(PROG) _test_* test_{bdz,chm,chm3}* _words* _rand* a.out \
 	  perf _perf_*
 install: $(PROG)
-	sudo cp $(PROG) /usr/local/bin/
-	sudo cp $(HEADERS) /usr/local/include/
-	sudo cp $(PROG).1 /usr/local/share/man/man1/
+	install -Dm755 $(PROG) $(DESTDIR)$(PREFIX)/bin/$(PROG)
+	install -Dm644 -t $(DESTDIR)$(INCLUDEDIR) $(HEADERS)
+	install -Dm644 $(PROG).1 $(DESTDIR)$(PREFIX)/share/man/man1/$(PROG).1
