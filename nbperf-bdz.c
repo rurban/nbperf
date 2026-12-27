@@ -80,6 +80,7 @@ struct state {
 	//uint32_t r;
 	uint8_t *visited;
 	uint32_t *ranking;
+	uint32_t *order; /* rank of the selected vertex -> key index */
 	uint8_t *g;
         unsigned g_size;
         unsigned visited_size;
@@ -170,13 +171,40 @@ assign_nodes(struct state *state)
 	}
 }
 
+/* For each key, the lookup selects vertex h[(g[h0]+g[h1]+g[h2]) % 3], which
+   assign_nodes() made the key's assigned (non-UNVISITED) vertex. Its rank
+   (assigned vertices below it) is what the generated code computes, so
+   order[rank] = key index makes the lookup return the key index. */
+static void
+build_order(struct state *state)
+{
+	const uint32_t va = state->graph.va, e = state->graph.e;
+	uint32_t *rank = calloc(va + 1, sizeof(uint32_t));
+	uint32_t x, j;
+
+	state->order = calloc(e, sizeof(uint32_t));
+	if (rank == NULL || state->order == NULL)
+		err(1, "malloc failed");
+	for (x = 0; x < va; x++)
+		rank[x + 1] = rank[x] + (GETI2(state->g, x) != UNVISITED);
+	assert(rank[va] == e);
+	for (j = 0; j < e; j++) {
+		const uint32_t *vs = state->graph.edges[j].vertices;
+		const uint32_t sel = vs[(GETI2(state->g, vs[0]) +
+		    GETI2(state->g, vs[1]) + GETI2(state->g, vs[2])) % 3];
+		assert(GETI2(state->g, sel) != UNVISITED);
+		state->order[rank[sel]] = j;
+	}
+	free(rank);
+}
+
 // build the ranking table: number of bits in g
 static void
 ranking(struct state *state)
 {
 	size_t i, j;
         const uint32_t k = 1U << 7; // for 32bit ranking
-        state->ranking_size = ceil(state->graph.v / k) + 1;
+        state->ranking_size = state->graph.va / k + 1;
         state->ranking = (uint32_t*)calloc(state->ranking_size, sizeof(uint32_t));
         state->ranking[0] = 0;
         uint32_t offset = 0U, sum = 0U, size = (k >> 2U),
@@ -239,18 +267,8 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	fprintf(nbperf->output,
 	    "#define GETI2(g, i) ((uint8_t)((g[i >> 2] >> ((i & 3) << 1U)) & 3))\n\n");
 	if (nbperf->embed_data) {
-		fprintf(nbperf->output, "%sconst char * const %s_keys[%" PRIu64 "] = {\n",
-                        nbperf->static_hash ? "static " : "",
-                        nbperf->hash_name, nbperf->n);
-                for (size_t i = 0; i < nbperf->n; i++) {
-                        if (!i)
-                                fprintf(nbperf->output, "\t");
-                        if ((i + 1) % 4)
-                                fprintf(nbperf->output, "\"%s\", ", nbperf->keys[i]);
-                        else
-                                fprintf(nbperf->output, "\"%s\",\t/* %lu */\n\t", nbperf->keys[i], i+1);
-                }
-                fprintf(nbperf->output, "};\n\n");
+		print_embed_keys(nbperf, "int32_t");
+		fprintf(nbperf->output, "\n");
 	}
 
 	const char* hashtype = nbperf->n >= 4294967295U ? "uint64_t" : "uint32_t";
@@ -293,7 +311,7 @@ print_hash(struct nbperf *nbperf, struct state *state)
                         if (!i)
                                 fprintf(nbperf->output, "\t    ");
 			fprintf(nbperf->output, "%*u,",
-                                g_width, state->graph.output_order[i]);
+                                g_width, state->order[i]);
                         if ((i + 1) % per_line == 0)
                                 fprintf(nbperf->output, "\n\t    ");
                 }
@@ -327,8 +345,10 @@ print_hash(struct nbperf *nbperf, struct state *state)
                 }
                 fprintf(nbperf->output, "\n\t};\n");
                 fprintf(nbperf->output, "\tconst uint32_t b = 7;\n"
-                        "\tuint32_t index, base_rank, idx_v, idx_b, end_idx_b;\n");
+                        "\tuint32_t index;\n");
         }
+        fprintf(nbperf->output,
+                "\tuint32_t base_rank, idx_v, idx_b, end_idx_b;\n");
         if (nbperf->embed_data)
                 fprintf(nbperf->output, "\t%s result;\n", hashtype);
 	fprintf(nbperf->output, "\tuint32_t vertex;\n");
@@ -408,14 +428,19 @@ print_hash(struct nbperf *nbperf, struct state *state)
 
         fprintf(nbperf->output,
                 "\tconst uint8_t i = GETI2(g, h[0]) + GETI2(g, h[1]) + GETI2(g, h[2]);\n");
-        fprintf(nbperf->output,
-                "\tvertex = h[i %% 3] %% %" PRIu32 ";\n\n", state->graph.v);
-        if (state->ranking_size > 1 || state->ranking[0] != 0) {
-                // rank lookup: vertex -> base_rank
+        /* h[] is already reduced; fudged vertices may be >= v */
+        fprintf(nbperf->output, "\tvertex = h[i %% 3];\n\n");
+        // rank lookup: vertex -> number of assigned vertices below it
+        if (has_ranking)
                 fprintf(nbperf->output,
                         "\tindex = vertex >> b;\n"
                         "\tbase_rank = ranking[index];\n"
-                        "\tidx_v = index << b;\n"
+                        "\tidx_v = index << b;\n");
+        else
+                fprintf(nbperf->output,
+                        "\tbase_rank = 0;\n"
+                        "\tidx_v = 0;\n");
+        fprintf(nbperf->output,
                         "\tidx_b = idx_v >> 2;\n"
                         "\tend_idx_b = vertex >> 2;\n"
                         "\twhile (idx_b < end_idx_b)\n"
@@ -426,30 +451,34 @@ print_hash(struct nbperf *nbperf, struct state *state)
                         "\t      if (GETI2(g, idx_v) != 3) base_rank++;\n"
                         "\t      idx_v++;\n"
                         "\t}\n", nbperf->hash_name);
-                if (nbperf->embed_map)
-                        fprintf(nbperf->output, "\t%s (%s)output_order[base_rank];\n",
-                                nbperf->embed_data ? "result =" : "return", hashtype);
+        if (nbperf->embed_map)
+                fprintf(nbperf->output, "\t%s (%s)output_order[base_rank];\n",
+                        nbperf->embed_data ? "result =" : "return", hashtype);
+        else
+                fprintf(nbperf->output, "\t%s base_rank;\n",
+                        nbperf->embed_data ? "result =" : "return");
+        if (nbperf->embed_data) {
+                if (!nbperf->intkeys)
+                        fprintf(nbperf->output, "\treturn (strcmp(%s_keys[result], key) == 0)"
+                                " ? result : (%s)-1;\n",
+                                nbperf->hash_name, hashtype);
                 else
-                        fprintf(nbperf->output, "\t%s base_rank;\n",
-                                nbperf->embed_data ? "result =" : "return");
-        } else {
-                if (nbperf->embed_map)
-                        fprintf(nbperf->output, "\t%s (%s)output_order[vertex];\n",
-                                nbperf->embed_data ? "result =" : "return", hashtype);
-                else
-                        fprintf(nbperf->output, "\t%s (%s)vertex;\n",
-                                nbperf->embed_data ? "result =" : "return", hashtype);
+                        fprintf(nbperf->output,
+                                "\treturn (%s_keys[result] == key) ? result : (%s)-1;\n",
+                                nbperf->hash_name, hashtype);
         }
-        if (nbperf->embed_data)
-                fprintf(nbperf->output, "\treturn (strcmp(%s_keys[result], key) == 0)"
-                        " ? result : (%s)-1;\n",
-                        nbperf->hash_name, hashtype);
 	fprintf(nbperf->output, "}\n");
 
 	if (nbperf->map_output != NULL) {
+		/* line i: the hash value of key i (the inverse of order[]) */
+		uint32_t *key_rank = malloc(state->graph.e * sizeof(uint32_t));
+		if (key_rank == NULL)
+			err(1, "malloc failed");
 		for (i = 0; i < state->graph.e; ++i)
-			fprintf(nbperf->map_output, "%" PRIu32 "\n",
-			    state->graph.output_order[i]);
+			key_rank[state->order[i]] = i;
+		for (i = 0; i < state->graph.e; ++i)
+			fprintf(nbperf->map_output, "%" PRIu32 "\n", key_rank[i]);
+		free(key_rank);
 	}
 }
 
@@ -470,12 +499,13 @@ bpz_compute(struct nbperf *nbperf)
 
 	(*nbperf->seed_hash)(nbperf);
 	e = nbperf->n;
-	v = nbperf->c * nbperf->n;
 
         /* With -c -2 prefer v as next power of two.
            But with bigger sets the space overhead might be too much.
          */
-        if (nbperf->c == -2) {
+        if (nbperf->c != -2)
+                v = nbperf->c * nbperf->n;
+        else {
                 v = 1 << (uint32_t)ceil(log2((double)nbperf->n));
                 nbperf->c = (v * 1.0) / nbperf->n;
                 // c might still be too small
@@ -491,16 +521,17 @@ bpz_compute(struct nbperf *nbperf)
 		v = 8;
 	//state.r = ceil(v / 3);
 	//if (state.r % 2) state.r++;
-	if (nbperf->allow_hash_fudging) // two more as reserve
-		va = (v + 2) | 3;
+	if (nbperf->allow_hash_fudging)
+		va = ((v - 1) | 3) + 1; /* fudging sets the low 2 bits */
 	else
 		va = v;
 
 	graph3_setup(&state.graph, v, e, va);
 
-        state.g_size = ceil(v / 4);
+        /* hash fudging (-f) can produce vertices up to va - 1 */
+        state.g_size = (va + 3) / 4;
 	state.g = calloc(state.g_size, sizeof(uint32_t));
-        state.visited_size = (v >> 3) + 1;
+        state.visited_size = (va >> 3) + 1;
 	state.visited = calloc(state.visited_size, sizeof(uint32_t));
 
 	if (state.g == NULL || state.visited == NULL)
@@ -510,6 +541,7 @@ bpz_compute(struct nbperf *nbperf)
 	if (SIZED2(_output_order)(&state.graph))
 		goto failed;
 	assign_nodes(&state);
+	build_order(&state);
 	ranking(&state);
 	print_hash(nbperf, &state);
 
@@ -520,5 +552,6 @@ failed:
 	free(state.g);
         free(state.visited);
         free(state.ranking);
+        free(state.order);
 	return retval;
 }

@@ -141,9 +141,9 @@ int main(int argc, char **argv)
             printf("%s[%u]: %d != %d (%d)\n", line, i, l, map[h], h);
 	assert(l == map[h]);
 #else // bdz
-	if (map[h] != i && verbose)
-            printf("%s[%u]: %d != %u (%d)\n", line, i, i, map[h], h);
-	//assert(map[h] == i); // GH #15
+	if (map[i] != h && verbose)
+            printf("%s[%u]: %u != %u\n", line, i, map[i], h);
+	assert(map[i] == h);
 #endif
 #endif
 #endif

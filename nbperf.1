@@ -100,6 +100,12 @@ noticeably smaller than the output for
 .Ar chm .
 .It Sy bpz
 This results in a non-order preserving minimal perfect hash function.
+Without
+.Fl m
+the generated code embeds a table mapping the result back to the input
+order; with
+.Fl m
+the function returns the raw hash value and the map file gives it per key.
 Output size is approximately 2.79 bit per key for the default value of
 .Ar utilisation ,
 1.24.

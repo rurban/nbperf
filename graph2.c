@@ -163,6 +163,7 @@ SIZED2(_check_duplicates)(struct nbperf *nbperf, struct SIZED(graph) * graph)
 	free(key_index);
 	return 0;
 found_dups:
+	free(key_index);
 	nbperf->has_duplicates = 1;
 	return -1;
 }
@@ -218,12 +219,13 @@ SIZED2(_hash)(struct nbperf *nbperf, struct SIZED(graph) * graph)
 	uint16_t hashes16[8];
 	size_t i, j;
 
+	/* fudging toggles the low bits of a vertex below v */
 #if GRAPH_SIZE == 2
-	if (nbperf->allow_hash_fudging && (graph->va & 1) != 1)
-		errx(1, "vertex count must have lowest bit set");
+	if (nbperf->allow_hash_fudging && graph->va < ((graph->v - 1) | 1) + 1)
+		errx(1, "vertex count too small for hash fudging");
 #else
-	if (nbperf->allow_hash_fudging && (graph->va & 3) != 3)
-		errx(1, "vertex count must have lowest 2 bits set");
+	if (nbperf->allow_hash_fudging && graph->va < ((graph->v - 1) | 3) + 1)
+		errx(1, "vertex count too small for hash fudging");
 #endif
 
 	memset(graph->verts, 0, sizeof(*graph->verts) * graph->va);
@@ -285,7 +287,7 @@ SIZED2(_output_order)(struct SIZED(graph) * graph)
 
 	graph->output_index = graph->e;
 
-	for (i = 0; i < graph->v; ++i)
+	for (i = 0; i < graph->va; ++i)
 		SIZED2(_remove_vertex)(graph, i);
 
 	for (i = graph->e;

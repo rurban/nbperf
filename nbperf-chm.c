@@ -150,42 +150,6 @@ assign_nodes(struct state *state)
 #endif
 
 static void
-embed_data_string(struct nbperf *nbperf)
-{
-	fprintf(nbperf->output, "%sconst char * const %s_keys[%" PRIu64 "] = {\n",
-		nbperf->static_hash ? "static " : "",
-		nbperf->hash_name, nbperf->n);
-	for (size_t i = 0; i < nbperf->n; i++) {
-		if (!i)
-			fprintf(nbperf->output, "\t");
-		if ((i + 1) % 4)
-			fprintf(nbperf->output, "\"%s\", ", nbperf->keys[i]);
-		else
-			fprintf(nbperf->output, "\"%s\",\t/* %lu */\n\t", nbperf->keys[i], i+1);
-	}
-	fprintf(nbperf->output, "};\n");
-}
-
-static void
-embed_data_int(struct nbperf *nbperf, const char* hashtype)
-{
-	fprintf(nbperf->output, "%sconst %s %s_keys[%" PRIu64 "] = {\n",
-		nbperf->static_hash ? "static " : "",
-		hashtype,
-		nbperf->hash_name, nbperf->n);
-	for (size_t i = 0; i < nbperf->n; i++) {
-		if (!i)
-			fprintf(nbperf->output, "\t");
-		if ((i + 1) % 10)
-			fprintf(nbperf->output, "%ld, ", (long)nbperf->keys[i]);
-		else
-			fprintf(nbperf->output, "%ld,\t/* %lu */\n\t",
-				(long)nbperf->keys[i], i+1);
-	}
-	fprintf(nbperf->output, "};\n");
-}
-
-static void
 print_hash(struct nbperf *nbperf, struct state *state)
 {
 	uint32_t i, per_line;
@@ -204,12 +168,8 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	}
         const char* hashtype = nbperf->n >= 4294967295U ? "uint64_t"
                 : !nbperf->hashes16 ? "uint32_t" : "uint16_t";
-	if (nbperf->embed_data) {
-		if (nbperf->intkeys)
-			embed_data_int(nbperf, hashtype);
-		else
-			embed_data_string(nbperf);
-        }
+	if (nbperf->embed_data)
+		print_embed_keys(nbperf, hashtype);
 
 	fprintf(nbperf->output, "%s%s\n",
                 nbperf->static_hash ? "static " : "", hashtype);
@@ -221,11 +181,12 @@ print_hash(struct nbperf *nbperf, struct state *state)
 		fprintf(nbperf->output,	"%s(const %s key)\n",
 			nbperf->hash_name, hashtype);
 	fprintf(nbperf->output, "{\n");
-	if (state->graph.v >= 65536) {
+	/* hash fudging (-f) can produce vertices up to va - 1 */
+	if (state->graph.va >= 65536) {
 		g_type = "uint32_t";
 		g_width = 6;
 		per_line = 8;
-	} else if (state->graph.v >= 256) {
+	} else if (state->graph.va >= 256) {
 		g_type = "uint16_t";
 		g_width = 4;
 		per_line = 8;
@@ -237,8 +198,8 @@ print_hash(struct nbperf *nbperf, struct state *state)
 	if (nbperf->embed_data)
                 fprintf(nbperf->output, "\t%s result;\n", g_type);
 	fprintf(nbperf->output, "\tstatic const %s g[%" PRIu32 "] = {\n",
-	    g_type, state->graph.v);
-	for (i = 0; i < state->graph.v; ++i) {
+	    g_type, state->graph.va);
+	for (i = 0; i < state->graph.va; ++i) {
 		if (nbperf->intkeys)
 			fprintf(nbperf->output, "%s%*" PRIu32 ",%s",
 				(i % per_line == 0 ? "\t    " : " "),
@@ -406,12 +367,13 @@ chm_compute(struct nbperf *nbperf)
 
 	(*nbperf->seed_hash)(nbperf);
 	e = nbperf->n;
-	v = nbperf->c * nbperf->n;
 
         /* With -c -2 prefer v as next power of two.
            But with bigger sets the space overhead might be too much.
          */
-        if (nbperf->c == -2) {
+        if (nbperf->c != -2)
+                v = nbperf->c * nbperf->n;
+        else {
                 v = 1 << (uint32_t)ceil(log2((double)nbperf->n));
                 nbperf->c = (v * 1.0) / nbperf->n;
                 // c might still be too small
@@ -425,19 +387,19 @@ chm_compute(struct nbperf *nbperf)
 #if GRAPH_SIZE >= 3
 	if (v < 8)
 		v = 8;
-	if (nbperf->allow_hash_fudging) // two more as reserve
-		va = (v + 2) | 3;
+	if (nbperf->allow_hash_fudging)
+		va = ((v - 1) | 3) + 1; /* fudging sets the low 2 bits */
 	else
 		va = v;
 #else
-	if (nbperf->allow_hash_fudging) // one more as reserve
-		va = (v + 1) | 1;
+	if (nbperf->allow_hash_fudging)
+		va = ((v - 1) | 1) + 1; /* fudging sets the low bit */
 	else
 		va = v;
 #endif
 
-	state.g = calloc(v,sizeof(uint32_t));
-	state.visited = calloc(v, sizeof(uint8_t));
+	state.g = calloc(va, sizeof(uint32_t));
+	state.visited = calloc(va, sizeof(uint8_t));
 	if (state.g == NULL || state.visited == NULL)
 		err(1, "malloc failed");
 

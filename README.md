@@ -39,6 +39,9 @@ Supported arguments for **-a**:
 * **bpz**:
 
   This results in a non-order preserving minimal perfect hash function.
+  Without **-m** the generated code embeds a table mapping the result back
+  to the input order; with **-m** the function returns the raw hash value
+  and the map file gives it per key.
   Output size is approximately 2.79 bit per key for the default value of
   _utilisation_, 1.24.  This is also the smallest supported value.
 

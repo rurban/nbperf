@@ -340,6 +340,35 @@ inthash4_print(struct nbperf *nbperf, const char *indent, const char *key,
 		    hash);
 }
 
+/* Print the keys array for -d (embed_data): C strings, or integers of
+   int_type with -I. */
+void
+print_embed_keys(struct nbperf *nbperf, const char *int_type)
+{
+	const int per_line = nbperf->intkeys ? 10 : 4;
+	if (nbperf->intkeys)
+		fprintf(nbperf->output, "%sconst %s %s_keys[%zu] = {\n",
+		    nbperf->static_hash ? "static " : "", int_type,
+		    nbperf->hash_name, nbperf->n);
+	else
+		fprintf(nbperf->output, "%sconst char * const %s_keys[%zu] = {\n",
+		    nbperf->static_hash ? "static " : "",
+		    nbperf->hash_name, nbperf->n);
+	for (size_t i = 0; i < nbperf->n; i++) {
+		if (!i)
+			fprintf(nbperf->output, "\t");
+		if (nbperf->intkeys)
+			fprintf(nbperf->output, "%ld,", (long)nbperf->keys[i]);
+		else
+			fprintf(nbperf->output, "\"%s\",", nbperf->keys[i]);
+		if ((i + 1) % per_line)
+			fprintf(nbperf->output, " ");
+		else
+			fprintf(nbperf->output, "\t/* %zu */\n\t", i + 1);
+	}
+	fprintf(nbperf->output, "};\n");
+}
+
 void
 print_coda(struct nbperf *nbperf)
 {
@@ -454,6 +483,99 @@ set_hash(struct nbperf *nbperf, const char *arg)
              arg);
 }
 
+/* Pick the hash variant for the algorithm and key count.
+   Returns NULL or an error message. */
+static const char *
+select_hash(struct nbperf *nbperf, int (*build_hash)(struct nbperf *))
+{
+	if (nbperf->hash_size > NBPERF_MAX_HASH_SIZE)
+		return "Hash function creates too many output values";
+	if (nbperf->hash_size < NBPERF_MIN_HASH_SIZE)
+		return "Hash function creates not enough output values";
+
+	if (build_hash == bpz_compute || build_hash == chm3_compute) {
+		if (nbperf->intkeys) {
+			nbperf->hash_size = 4;
+			nbperf->compute_hash = inthash4_compute;
+                        nbperf->print_hash = inthash4_print;
+		}
+		if (nbperf->hash_size < 3)
+			return "Unsupported algorithm with this hash_size";
+	}
+
+	/* with less keys we can use smaller and esp. faster 16bit hashes */
+	if (nbperf->n <= 65534) {
+		nbperf->hashes16 = 1;
+		if (build_hash == chm_compute) {
+			if (nbperf->intkeys > 0) {
+				if (nbperf->hash_size == 2)
+                                        // TODO inthash16 for 16bit CPU's
+					nbperf->compute_hash = inthash2_compute;
+				else
+					nbperf->compute_hash = inthash_compute;
+#ifdef HAVE_CRC
+			} else if (nbperf->compute_hash == crc_compute) {
+				nbperf->hash_size = 2;
+				nbperf->compute_hash = crc2_compute;
+#endif
+			} else if (nbperf->compute_hash == wyhash4_compute) {
+				nbperf->hash_size = 2;
+				nbperf->compute_hash = wyhash2_compute;
+			} else if (nbperf->compute_hash == fnv3_compute) {
+				nbperf->hash_size = 2;
+				nbperf->compute_hash = fnv_compute;
+			}
+		}
+	} else if (build_hash == chm_compute) {
+		if (nbperf->compute_hash == fnv3_compute) {
+			nbperf->hash_size = 2;
+			nbperf->compute_hash = fnv_compute;
+		}
+#ifdef HAVE_CRC
+		else if (nbperf->compute_hash == crc_compute) {
+			nbperf->hash_size = 2;
+			nbperf->compute_hash = crc2_compute;
+		}
+#endif
+	}
+	return NULL;
+}
+
+// chm needs 20, bpz 1000
+#define MAX_ITERATIONS 1000U
+
+/* Retry build_hash with new seeds until it succeeds.
+   max_iterations == MAX_ITERATIONS means unlimited.
+   progress (may be NULL) gets a '.' per failed iteration.
+   Returns NULL or an error message. */
+static const char *
+build(struct nbperf *nbperf, int (*build_hash)(struct nbperf *),
+    uint32_t max_iterations, FILE *progress)
+{
+	int looped = 0;
+	const char *errmsg = NULL;
+	while ((*build_hash)(nbperf)) {
+		if (nbperf->has_duplicates) {
+			errmsg = "Duplicate keys detected";
+			break;
+		}
+		if (progress)
+			fputc('.', progress);
+		if (!looped)
+			nbperf->check_duplicates = 1;
+		looped = 1;
+		if (max_iterations == MAX_ITERATIONS)
+			continue;
+		if (--max_iterations == 0) {
+			errmsg = "Iteration count reached";
+			break;
+		}
+	}
+	if (looped && progress)
+		fputc('\n', progress);
+	return errmsg;
+}
+
 int
 main(int argc, char **argv)
 {
@@ -478,11 +600,10 @@ main(int argc, char **argv)
 	size_t line_allocated;
 	const char **keys = NULL;
 	size_t *keylens = NULL;
-        // chm needs 20, bpz 1000
-#define MAX_ITERATIONS 1000U
 	uint32_t max_iterations = MAX_ITERATIONS;
 	long tmp;
-	int looped, ch;
+	const char *errmsg;
+	int ch;
 	int (*build_hash)(struct nbperf *) = chm_compute;
 
 #ifdef ASAN
@@ -573,28 +694,11 @@ main(int argc, char **argv)
 			usage();
 		}
 	}
-	if (nbperf.hash_size > NBPERF_MAX_HASH_SIZE)
-		errx(1, "Hash function creates too many output values");
-	if (nbperf.hash_size < NBPERF_MIN_HASH_SIZE)
-		errx(1, "Hash function creates not enough output values");
-
 	argc -= optind;
 	argv += optind;
 
 	if (argc > 1)
 		usage();
-
-	//if (build_hash == chm_compute && nbperf.hash_size == 3)
-	//	nbperf.hash_size = 2; // wyhash not
-	if (build_hash == bpz_compute || build_hash == chm3_compute) {
-		if (nbperf.intkeys) {
-			nbperf.hash_size = 4;
-			nbperf.compute_hash = inthash4_compute;
-                        nbperf.print_hash = inthash4_print;
-		}
-		if (nbperf.hash_size < 3)
-			errx(1, "Unsupported algorithm with hash_size %d", nbperf.hash_size);
-	}
 
 	if (argc == 1) {
 		input = fopen(argv[0], "r");
@@ -668,65 +772,10 @@ main(int argc, char **argv)
 	nbperf.keys = keys;
 	nbperf.keylens = keylens;
 
-	/* with less keys we can use smaller and esp. faster 16bit hashes */
-	if (curlen <= 65534) {
-		nbperf.hashes16 = 1;
-		if (build_hash == chm_compute) {
-			if (nbperf.intkeys > 0) {
-				if (nbperf.hash_size == 2)
-                                        // TODO inthash16 for 16bit CPU's
-					nbperf.compute_hash = inthash2_compute;
-				else
-					nbperf.compute_hash = inthash_compute;
-#ifdef HAVE_CRC
-			} else if (nbperf.compute_hash == crc_compute) {
-				nbperf.hash_size = 2;
-				nbperf.compute_hash = crc2_compute;
-#endif
-			} else if (nbperf.compute_hash == wyhash4_compute) {
-				nbperf.hash_size = 2;
-				nbperf.compute_hash = wyhash2_compute;
-			} else if (nbperf.compute_hash == fnv3_compute) {
-				nbperf.hash_size = 2;
-				nbperf.compute_hash = fnv_compute;
-			}
-		}
-	} else if (build_hash == chm_compute) {
-		if (nbperf.compute_hash == fnv3_compute) {
-			nbperf.hash_size = 2;
-			nbperf.compute_hash = fnv_compute;
-		}
-#ifdef HAVE_CRC
-		else if (nbperf.compute_hash == crc_compute) {
-			nbperf.hash_size = 2;
-			nbperf.compute_hash = crc2_compute;
-		}
-#endif
-	}
-
-	looped = 0;
-	int rv;
-	for (;;) {
-		rv = (*build_hash)(&nbperf);
-		if (!rv)
-			break;
-		if (nbperf.has_duplicates) {
-			fputc('\n', stderr);
-			errx(1, "Duplicate keys detected");
-		}
-		fputc('.', stderr);
-		if (!looped)
-			nbperf.check_duplicates = 1;
-		looped = 1;
-		if (max_iterations == MAX_ITERATIONS)
-			continue;
-		if (--max_iterations == 0) {
-			fputc('\n', stderr);
-			errx(1, "Iteration count reached");
-		}
-	}
-	if (looped)
-		fputc('\n', stderr);
+	if ((errmsg = select_hash(&nbperf, build_hash)))
+		errx(1, "%s", errmsg);
+	if ((errmsg = build(&nbperf, build_hash, max_iterations, stderr)))
+		errx(1, "%s", errmsg);
 
 	free(keylens);
 	if (!nbperf.intkeys)
