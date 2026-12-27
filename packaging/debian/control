@@ -5,7 +5,7 @@ Maintainer: Reini Urban <reini.urban@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                bsdgames <!nocheck>,
                wamerican <!nocheck>
-Standards-Version: 4.7.0
+Standards-Version: 4.7.4
 Homepage: https://github.com/rurban/nbperf
 Vcs-Browser: https://github.com/rurban/nbperf
 Vcs-Git: https://github.com/rurban/nbperf.git

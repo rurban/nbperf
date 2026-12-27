@@ -1,5 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: nbperf
+Upstream-Contact: Reini Urban <reini.urban@gmail.com>
 Source: https://github.com/rurban/nbperf
 
 Files: *
