@@ -1,0 +1,30 @@
+#!/usr/bin/make -f
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/buildflags.mk
+include /usr/share/dpkg/pkg-info.mk
+
+# the type-punning hash code requires -fno-strict-aliasing;
+# command-line CFLAGS also drop upstream's -march=native
+MAKEVARS = CFLAGS="$(CFLAGS) -DNDEBUG -fno-strict-aliasing" \
+	CPPFLAGS="$(CPPFLAGS)" LDFLAGS="$(LDFLAGS)"
+
+%:
+	dh $@
+
+execute_before_dh_auto_build:
+	echo $(DEB_VERSION_UPSTREAM) > VERSION
+
+override_dh_auto_build:
+	dh_auto_build -- nbperf $(MAKEVARS)
+
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	PATH="$$PATH:/usr/games" $(MAKE) check CC=$(CC) $(MAKEVARS)
+endif
+
+override_dh_auto_install:
+	dh_auto_install -- PREFIX=/usr INCLUDEDIR=/usr/include/nbperf
+	install -Dm644 mi_vector_hash.c debian/nbperf/usr/share/nbperf/mi_vector_hash.c
+
+execute_after_dh_auto_clean:
+	rm -f VERSION nbperf _test_* _words* _rand* *.map

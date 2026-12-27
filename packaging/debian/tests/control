@@ -1,0 +1,3 @@
+Test-Command: cd "$AUTOPKGTEST_TMP" && printf 'foo\nbar\nbaz\nqux\n' > keys && for a in chm chm3 bdz; do nbperf -a $a -h wyhash -o h.c keys && gcc -c -I/usr/include/nbperf h.c -o h.o || exit 1; done; nbperf -o h.c keys && gcc -c -I/usr/include/nbperf h.c /usr/share/nbperf/mi_vector_hash.c
+Depends: @, gcc, libc6-dev
+Restrictions: allow-stderr

@@ -1,0 +1,26 @@
+Source: nbperf
+Section: devel
+Priority: optional
+Maintainer: Reini Urban <reini.urban@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+               bsdgames <!nocheck>,
+               wamerican <!nocheck>
+Standards-Version: 4.7.0
+Homepage: https://github.com/rurban/nbperf
+Vcs-Browser: https://github.com/rurban/nbperf
+Vcs-Git: https://github.com/rurban/nbperf.git
+Rules-Requires-Root: no
+
+Package: nbperf
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Description: compute a minimal perfect hash function
+ nbperf reads a set of keys and generates C source code for a minimal
+ perfect hash function over them, using the CHM (order preserving),
+ CHM3 or BDZ algorithms, with a choice of hash functions
+ (mi_vector_hash, wyhash, FNV, CRC32C). It is an improved version of
+ NetBSD's nbperf(1).
+ .
+ The generated code includes the hash headers shipped in
+ /usr/include/nbperf; code using the default mi_vector_hash also needs
+ /usr/share/nbperf/mi_vector_hash.c.
