@@ -1,5 +1,5 @@
 Name:           nbperf
-Version:        3.2
+Version:        3.2.1
 Release:        1%{?dist}
 Summary:        Compute a minimal perfect hash function (improved NetBSD nbperf)
 
@@ -53,5 +53,5 @@ make -f GNUmakefile check CC=gcc \
 %{_datadir}/%{name}/
 
 %changelog
-* Sun Dec 27 2026 Reini Urban <reini.urban@gmail.com> - 3.2-1
+* Sun Dec 27 2026 Reini Urban <reini.urban@gmail.com> - 3.2.1-1
 - Initial package
