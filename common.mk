@@ -112,9 +112,23 @@ fuzz/fuzz_hash: fuzz/fuzz_hash.c fuzz/crc_sw.o fuzz/crc_hw.o $(HEADERS)
 fuzz-run: fuzz
 	fuzz/run.sh $(FUZZ_TIME)
 
+# Release tarballs from the latest tag (or DIST_TAG=vX.Y.Z), with VERSION,
+# plus detached GPG signatures.
+DIST_TAG = $(shell git describe --tags --abbrev=0)
+DIST_VER = $(DIST_TAG:v%=%)
+DIST = nbperf-$(DIST_VER)
+dist:
+	git archive --prefix=$(DIST)/ \
+	  --add-virtual-file=$(DIST)/VERSION:$(DIST_VER) -o $(DIST).tar $(DIST_TAG)
+	gzip -9nkf $(DIST).tar
+	xz -9kf $(DIST).tar
+	rm -f $(DIST).tar
+	gpg --yes --armor --detach-sign $(DIST).tar.gz
+	gpg --yes --armor --detach-sign $(DIST).tar.xz
+
 clean:
 	-rm -f $(PROG) _test_* test_{bdz,chm,chm3}* _words* _rand* a.out \
-	  perf _perf_* $(FUZZERS) fuzz/*.o
+	  perf _perf_* $(FUZZERS) fuzz/*.o nbperf-*.tar.*
 install: $(PROG)
 	install -Dm755 $(PROG) $(DESTDIR)$(PREFIX)/bin/$(PROG)
 	install -Dm644 -t $(DESTDIR)$(INCLUDEDIR) $(HEADERS)
