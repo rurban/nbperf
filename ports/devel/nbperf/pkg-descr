@@ -1,0 +1,9 @@
+nbperf reads a set of keys and generates C source code for a minimal
+perfect hash function over them, using the CHM (order preserving),
+CHM3 or BDZ algorithms, with a choice of hash functions
+(mi_vector_hash, wyhash, FNV, CRC32C). It is an improved version of
+NetBSD's nbperf(1).
+
+The generated code includes the hash headers installed in
+include/nbperf; compile it with -I/usr/local/include/nbperf. Code using
+the default mi_vector_hash also needs share/nbperf/mi_vector_hash.c.
