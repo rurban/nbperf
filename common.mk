@@ -12,7 +12,7 @@ RANDBIG = _randbig
 RANDHEX = _randhex
 
 $(PROG): $(SRCS) mi_vector_hash.c mi_vector_hash.h wyhash.h nbtool_config.h VERSION
-	$(CC) $(CPPFLAGS) $(CFLAGS) -DVERSION="\"$(shell cat VERSION)\"" -DHAVE_NBTOOL_CONFIG_H $(SRCS) \
+	$(CC) $(CPPFLAGS) $(CFLAGS) -DVERSION="\"`cat VERSION`\"" -DHAVE_NBTOOL_CONFIG_H $(SRCS) \
 	  mi_vector_hash.c $(LDFLAGS) -o $@ -lm
 perf: perf.h perf_test.c perf.cc
 	c++ $(CFLAGS) perf.cc -o $@
@@ -98,7 +98,7 @@ fuzz: $(FUZZERS)
 fuzz/fuzz_nbperf: fuzz/fuzz_nbperf.c nbperf.c nbperf-bdz.c nbperf-chm.c nbperf-chm3.c \
 	  graph2.c graph3.c mi_vector_hash.c nbperf.h graph2.h $(HEADERS) VERSION
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -fsanitize=fuzzer -I. \
-	  -DVERSION="\"$(shell cat VERSION)\"" -DHAVE_NBTOOL_CONFIG_H \
+	  -DVERSION="\"`cat VERSION`\"" -DHAVE_NBTOOL_CONFIG_H \
 	  fuzz/fuzz_nbperf.c nbperf-bdz.c nbperf-chm.c nbperf-chm3.c \
 	  graph2.c graph3.c mi_vector_hash.c -o $@ -lm
 fuzz/crc_sw.o: fuzz/crc_impl.c crc3.h
@@ -130,6 +130,8 @@ clean:
 	-rm -f $(PROG) _test_* test_{bdz,chm,chm3}* _words* _rand* a.out \
 	  perf _perf_* $(FUZZERS) fuzz/*.o nbperf-*.tar.*
 install: $(PROG)
-	install -Dm755 $(PROG) $(DESTDIR)$(PREFIX)/bin/$(PROG)
-	install -Dm644 -t $(DESTDIR)$(INCLUDEDIR) $(HEADERS)
-	install -Dm644 $(PROG).1 $(DESTDIR)$(PREFIX)/share/man/man1/$(PROG).1
+	mkdir -p $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(INCLUDEDIR) \
+	  $(DESTDIR)$(PREFIX)/share/man/man1
+	install -m755 $(PROG) $(DESTDIR)$(PREFIX)/bin/$(PROG)
+	install -m644 $(HEADERS) $(DESTDIR)$(INCLUDEDIR)
+	install -m644 $(PROG).1 $(DESTDIR)$(PREFIX)/share/man/man1/$(PROG).1
